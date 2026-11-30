@@ -1,5 +1,8 @@
 package com.farm.entity;
 
+import com.farm.block.entity.ServerBlockEntity;
+import com.farm.init.ModBlocks;
+import com.farm.util.PlayerAccessor;
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
@@ -8,6 +11,10 @@ import com.geckolib.animation.RawAnimation;
 import com.geckolib.animation.object.PlayState;
 import com.geckolib.util.GeckoLibUtil;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -21,12 +28,16 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
+
+import javax.swing.text.html.Option;
+import java.util.Optional;
 
 public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCarrier {
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
@@ -40,6 +51,8 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
     private static final RawAnimation LEFT = RawAnimation.begin().thenPlay("movement.left");
     private static final RawAnimation IDLE = RawAnimation.begin().thenPlay("movement.idle");
 
+    private static final EntityDataAccessor<Optional<BlockPos>> SERVER_BLOCK_POS_ID = SynchedEntityData.defineId(FarmerDrone.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    private static final EntityDataAccessor<String> SERVER_ADDRESS_ID = SynchedEntityData.defineId(FarmerDrone.class, EntityDataSerializers.STRING);
     private int delayTicks = 0;
     private int actionTicks = 0;
     private int rotationInput = 0;
@@ -57,15 +70,29 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
     }
 
     @Override
+    protected void defineSynchedData(SynchedEntityData.Builder entityData) {
+        super.defineSynchedData(entityData);
+        entityData.define(SERVER_ADDRESS_ID, "");
+        entityData.define(SERVER_BLOCK_POS_ID, Optional.empty());
+    }
+
+    @Override
     @NullMarked
     public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
         ItemStack heldItem = player.getItemInHand(hand);
         if (heldItem.is(Items.LAPIS_LAZULI)) {
             Vec3 pos = this.position();
             this.setPos(Math.floor(pos.x) + 0.5f, Math.floor(pos.y), Math.floor(pos.z) + 0.5f);
+            return InteractionResult.SUCCESS;
         }
         if (heldItem.is(Items.DIAMOND)) {
             this.setActive(!this.isActive());
+            player.sendOverlayMessage(Component.literal(this.isActive ? "Activated" : "Deactivated"));
+            return InteractionResult.SUCCESS;
+        }
+        if (heldItem.is(ModBlocks.LAPTOP.asItem())) {
+            ((PlayerAccessor) player).openFarmerDroneConfigScreen(this);
+            return InteractionResult.SUCCESS;
         }
         return InteractionResult.SUCCESS;
     }
@@ -257,6 +284,39 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
         this.action = Action.ROTATE;
     }
 
+    public void connectToServer(BlockPos blockPos, String serverAddress) {
+        this.setServerBlockPos(blockPos);
+        this.setServerAddress(serverAddress);
+    }
+
+    public void disconnectFromServer() {
+        Optional<BlockPos> serverBlockPos = this.getServerBlockPos();
+        String serverAddress = this.getServerAddress();
+        if (serverBlockPos.isPresent() && this.level().getBlockEntity(serverBlockPos.get()) instanceof ServerBlockEntity server) {
+            if (!serverAddress.isEmpty() && server.getAddress().equals(serverAddress)) {
+                server.removeFarmerDrone(this.uuid);
+            }
+        }
+        this.setServerBlockPos(null);
+        this.setServerAddress("");
+    }
+
+    public String getServerAddress() {
+        return this.entityData.get(SERVER_ADDRESS_ID);
+    }
+
+    public void setServerAddress(String serverAddress) {
+        this.entityData.set(SERVER_ADDRESS_ID, serverAddress);
+    }
+
+    public Optional<BlockPos> getServerBlockPos() {
+        return this.entityData.get(SERVER_BLOCK_POS_ID);
+    }
+
+    public void setServerBlockPos(BlockPos blockPos) {
+        this.entityData.set(SERVER_BLOCK_POS_ID, Optional.of(blockPos));
+    }
+
     @Override
     @NullMarked
     public SimpleContainer getInventory() {
@@ -264,7 +324,7 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
     }
 
     enum Action {
-        FLOAT, IDLE, MOVE, ROTATE, COLLECT, WATER
+        FLOAT, IDLE, MOVE, ROTATE, HARVEST, PLANT, WATER
     }
 
     enum Movement {

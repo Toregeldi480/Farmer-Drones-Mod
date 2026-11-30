@@ -1,6 +1,7 @@
 package com.farm;
 
 import com.farm.block.entity.ServerBlockEntity;
+import com.farm.entity.FarmerDrone;
 import com.farm.init.*;
 import com.farm.networking.*;
 import com.farm.init.ModItemTags;
@@ -45,8 +46,9 @@ public class FarmerDrones implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(OpenLaptopDiskMenuServerBoundPayload.TYPE, OpenLaptopDiskMenuServerBoundPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(CloseLaptopDiskMenuServerBoundPayload.TYPE, CloseLaptopDiskMenuServerBoundPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(SetLaptopDiskMenuSourceServerBoundPayload.TYPE, SetLaptopDiskMenuSourceServerBoundPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(ConnectToServerFarmerDroneServerBoundPayload.TYPE, ConnectToServerFarmerDroneServerBoundPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(SetServerAddressServerBoundPayload.TYPE, SetServerAddressServerBoundPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(ConnectFarmerDroneToServerServerBoundPayload.TYPE, ConnectFarmerDroneToServerServerBoundPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(DisconnectFarmerDroneFromServerServerBoundPayload.TYPE, DisconnectFarmerDroneFromServerServerBoundPayload.CODEC);
 
 		ServerPlayNetworking.registerGlobalReceiver(OpenLaptopDiskMenuServerBoundPayload.TYPE, ((payload, context) -> {
 			BlockPos blockPos = payload.blockPos();
@@ -84,25 +86,36 @@ public class FarmerDrones implements ModInitializer {
 			}
 		}));
 
-		ServerPlayNetworking.registerGlobalReceiver(ConnectToServerFarmerDroneServerBoundPayload.TYPE, ((payload, context) -> {
-			ServerPlayer player = context.player();
-			ServerLevel level = player.level();
-			level.findBlocksIn(AABB.ofSize(player.position(), 4, 4, 4))
-					.filterState(state -> state.is(ModBlocks.SERVER))
-					.forEach(((blockPos, blockState) -> {
-						if (level.getBlockEntity(blockPos) instanceof ServerBlockEntity server) {
-							if (server.getAddress().equals(payload.serverAddress())) {
-								server.addFarmerDrone(UUID.fromString(payload.farmerDroneUUID()));
-							}
-						}
-					}));
-		}));
-
 		ServerPlayNetworking.registerGlobalReceiver(SetServerAddressServerBoundPayload.TYPE, ((payload, context) -> {
 			ServerPlayer player = context.player();
 			if (player.level().getBlockEntity(payload.blockPos()) instanceof ServerBlockEntity server) {
 				server.setAddress(payload.serverAddress());
 			}
+		}));
+
+		ServerPlayNetworking.registerGlobalReceiver(ConnectFarmerDroneToServerServerBoundPayload.TYPE, ((payload, context) -> {
+			ServerPlayer player = context.player();
+			ServerLevel level = player.level();
+			UUID farmerDroneUuid = UUID.fromString(payload.farmerDroneUUID());
+			String serverAddress = payload.serverAddress();
+			level.findBlocksIn(AABB.ofSize(player.position(), 4, 4, 4))
+					.filterState(state -> state.is(ModBlocks.SERVER))
+					.forEach(((blockPos, blockState) -> {
+						if (level.getBlockEntity(blockPos) instanceof ServerBlockEntity server) {
+							if (server.getAddress().equals(serverAddress)) {
+								server.addFarmerDrone(farmerDroneUuid);
+								((FarmerDrone) level.getEntity(farmerDroneUuid)).connectToServer(blockPos, serverAddress);
+								player.sendOverlayMessage(Component.literal("Connected To Server: " + serverAddress + " [" + blockPos.toShortString() + "]"));
+							}
+						}
+					}));
+		}));
+
+		ServerPlayNetworking.registerGlobalReceiver(DisconnectFarmerDroneFromServerServerBoundPayload.TYPE, ((payload, context) -> {
+			ServerPlayer player = context.player();
+			FarmerDrone farmerDrone = ((FarmerDrone) player.level().getEntity(UUID.fromString(payload.farmerDroneUUID())));
+			player.sendOverlayMessage(Component.literal("Disconnected From Server: " + farmerDrone.getServerAddress() + " [" + farmerDrone.getServerBlockPos() + "]"));
+			farmerDrone.disconnectFromServer();
 		}));
 	}
 

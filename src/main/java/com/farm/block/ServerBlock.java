@@ -1,6 +1,5 @@
 package com.farm.block;
 
-import com.farm.FarmerDrones;
 import com.farm.block.entity.ServerBlockEntity;
 import com.farm.init.ModBlocks;
 import com.farm.util.PlayerAccessor;
@@ -66,7 +65,6 @@ public class ServerBlock extends BaseEntityBlock {
     protected InteractionResult useItemOn(ItemStack itemStack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
         BlockEntity blockEntity = level.getBlockEntity(pos);
         if (player.getItemInHand(hand).is(ModBlocks.LAPTOP.asItem()) && blockEntity instanceof ServerBlockEntity server) {
-            FarmerDrones.LOGGER.info(server.getAddress());
             ((PlayerAccessor) player).openServerControlScreen(server);
             return InteractionResult.SUCCESS;
         }
