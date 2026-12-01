@@ -20,16 +20,34 @@ public class ServerInventoryMenu extends AbstractContainerMenu {
     public ServerInventoryMenu(int containerId, Inventory inventory, Container container) {
         super(ModMenuTypes.SERVER_INVENTORY, containerId);
         this.container = container;
-        for(int x = 0; x < 9; ++x) {
-            this.addSlot(new DiskSlot(this.container, x, 8 + x * 18, 18));
-        }
+        this.addSlot(new DiskSlot(this.container, 0, 80, 18));
         this.addStandardInventorySlots(inventory, 8, 84);
     }
 
     @Override
     @NullMarked
     public ItemStack quickMoveStack(Player player, int slotIndex) {
-        return null;
+        ItemStack clicked = ItemStack.EMPTY;
+        Slot slot = this.slots.get(slotIndex);
+        if (slot.hasItem()) {
+            ItemStack stack = slot.getItem();
+            clicked = stack.copy();
+            if (slotIndex < 1) {
+                if (!this.moveItemStackTo(stack, 1, this.slots.size(), true)) {
+                    return ItemStack.EMPTY;
+                }
+            } else if (!this.moveItemStackTo(stack, 0, 1, false)) {
+                return ItemStack.EMPTY;
+            }
+
+            if (stack.isEmpty()) {
+                slot.setByPlayer(ItemStack.EMPTY);
+            } else {
+                slot.setChanged();
+            }
+        }
+
+        return clicked;
     }
 
     @Override

@@ -49,6 +49,7 @@ public class FarmerDrones implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(SetServerAddressServerBoundPayload.TYPE, SetServerAddressServerBoundPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(ConnectFarmerDroneToServerServerBoundPayload.TYPE, ConnectFarmerDroneToServerServerBoundPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(DisconnectFarmerDroneFromServerServerBoundPayload.TYPE, DisconnectFarmerDroneFromServerServerBoundPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(LoadDiskServerBoundPayload.TYPE, LoadDiskServerBoundPayload.CODEC);
 
 		ServerPlayNetworking.registerGlobalReceiver(OpenLaptopDiskMenuServerBoundPayload.TYPE, ((payload, context) -> {
 			BlockPos blockPos = payload.blockPos();
@@ -116,6 +117,15 @@ public class FarmerDrones implements ModInitializer {
 			FarmerDrone farmerDrone = ((FarmerDrone) player.level().getEntity(UUID.fromString(payload.farmerDroneUUID())));
 			player.sendOverlayMessage(Component.literal("Disconnected From Server: " + farmerDrone.getServerAddress() + " [" + farmerDrone.getServerBlockPos() + "]"));
 			farmerDrone.disconnectFromServer();
+		}));
+
+		ServerPlayNetworking.registerGlobalReceiver(LoadDiskServerBoundPayload.TYPE, ((payload, context) -> {
+			ServerPlayer player = context.player();
+			ServerLevel level = player.level();
+			if (level.getBlockEntity(payload.blockPos()) instanceof ServerBlockEntity server) {
+				server.loadDisk();
+				player.sendOverlayMessage(Component.literal("Disk Loaded"));
+			}
 		}));
 	}
 

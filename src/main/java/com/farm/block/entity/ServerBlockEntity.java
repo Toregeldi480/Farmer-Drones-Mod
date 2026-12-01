@@ -1,6 +1,9 @@
 package com.farm.block.entity;
 
+import com.farm.FarmerDrones;
 import com.farm.init.ModBlockEntities;
+import com.farm.init.ModComponents;
+import com.farm.init.ModItemTags;
 import com.farm.world.inventory.ServerInventoryMenu;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
@@ -61,6 +64,7 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
         this.commands = new ArrayList<>();
         ValueInput.TypedInputList<String> commandsList = input.listOrEmpty("Commands", Codec.STRING);
         commandsList.stream().forEach(this.commands::add);
+        this.commands.forEach(s -> FarmerDrones.LOGGER.info(s));
 
         this.address = input.getStringOr("ServerAddress", "default");
     }
@@ -107,7 +111,7 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
 
     @Override
     public int getContainerSize() {
-        return 9;
+        return 1;
     }
 
     @Override
@@ -121,26 +125,44 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
         return ClientboundBlockEntityDataPacket.create(this);
     }
 
+    public void loadDisk() {
+        ItemStack itemStack = this.items.get(0);
+        if (itemStack.is(ModItemTags.DISK)) {
+            commands = itemStack.get(ModComponents.DISK_SOURCE_CODE).lines().toList();
+            this.commands.forEach(s -> FarmerDrones.LOGGER.info(s));
+            this.sync();
+        }
+    }
+
     public String getAddress() {
         return this.address;
     }
 
     public void setAddress(String address) {
         this.address = address;
-        this.setChanged();
-        if (this.level != null && !this.level.isClientSide()) {
-            this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), 3);
-        }
+        this.sync();
+    }
+
+    public List<UUID> getFarmerDrones() {
+        return this.farmerDrones;
     }
 
     public void addFarmerDrone(UUID uuid) {
+        if (this.farmerDrones.contains(uuid)) return;
         this.farmerDrones.add(uuid);
-        this.setChanged();
+        this.sync();
     }
 
     public void removeFarmerDrone(UUID uuid) {
         this.farmerDrones.remove(uuid);
+        this.sync();
+    }
+
+    public void sync() {
         this.setChanged();
+        if (this.level != null && !this.level.isClientSide()) {
+            this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), 3);
+        }
     }
 
 //    @Override
