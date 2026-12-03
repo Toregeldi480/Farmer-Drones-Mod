@@ -58,30 +58,32 @@ public class LaptopBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public void openEditorFile() {
+        if (!this.level.isClientSide()) return;
         try {
-            editorText = Files.readString(editorPath);
+            this.editorText = Files.readString(this.editorPath);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
     }
 
     public void saveEditorFile() {
+        if (!this.level.isClientSide()) return;
         try {
-            if (editorPath == null || Files.isDirectory(editorPath)) return;
-            Files.deleteIfExists(editorPath);
-            Files.writeString(editorPath, editorText, StandardOpenOption.CREATE_NEW);
+            if (this.editorPath == null || Files.isDirectory(this.editorPath)) return;
+            Files.deleteIfExists(this.editorPath);
+            Files.writeString(this.editorPath, editorText, StandardOpenOption.CREATE_NEW);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
     }
 
     public String readEditorText() {
-        if (editorPath == null || Files.isDirectory(editorPath)) return "";
+        if (!this.level.isClientSide() || this.editorPath == null || Files.isDirectory(this.editorPath)) return "";
         return editorText;
     }
 
     public void writeEditorText(String editorText) {
-        if (editorPath == null || Files.isDirectory(editorPath)) return;
+        if (!this.level.isClientSide() || this.editorPath == null || Files.isDirectory(this.editorPath)) return;
         this.editorText = editorText;
     }
 

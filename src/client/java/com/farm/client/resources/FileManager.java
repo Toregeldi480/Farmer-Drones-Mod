@@ -1,6 +1,7 @@
 package com.farm.client.resources;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
@@ -8,6 +9,8 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.FileUtil;
 import org.jspecify.annotations.NullMarked;
 
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -18,9 +21,37 @@ public class FileManager implements ResourceManager {
     private Path currentFile;
 
     public FileManager(final Minecraft minecraft) {
-        FileManager.rootDir = Path.of(minecraft.gameDirectory.getAbsolutePath() + "/" + "farmer-drones/files/");
+        rootDir = Path.of(minecraft.gameDirectory.getAbsolutePath() + "/" + "farmer-drones/files/");
+        currentFile = rootDir;
         try {
             FileUtil.createDirectoriesSafe(rootDir);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public void createPath(String name) throws IOException {
+        Path path = Path.of(rootDir.toString() + "/" + name);
+        if (currentFile != null) {
+            if (Files.isDirectory(currentFile)) {
+                path = Path.of(currentFile.toString() + "/" + name);
+            } else {
+                path = Path.of(currentFile.getParent() + "/" + name);
+            }
+        }
+        if (name.endsWith("/")) {
+            Files.createDirectory(path);
+        } else {
+            Files.createFile(path);
+        }
+    }
+
+    public void deleteCurrentPath() {
+        try {
+            if (isRootPath(currentFile)) return;
+            Path parent = currentFile.getParent();
+            Files.deleteIfExists(currentFile);
+            setSelected(parent);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
