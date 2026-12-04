@@ -1,6 +1,5 @@
 package com.farm.block.entity;
 
-import com.farm.FarmerDrones;
 import com.farm.init.ModBlockEntities;
 import com.farm.init.ModComponents;
 import com.farm.init.ModItemTags;
@@ -18,13 +17,13 @@ import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.jspecify.annotations.NullMarked;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +34,6 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
     private NonNullList<ItemStack> items;
     private List<UUID> farmerDrones;
     private List<String> commands;
-    private String address;
 
     public ServerBlockEntity(BlockPos pos, BlockState state) {
         this(ModBlockEntities.SERVER_BLOCK_ENTITY, pos, state);
@@ -43,10 +41,9 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
 
     public ServerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
-        this.items = NonNullList.withSize(this.getContainerSize(), ItemStack.EMPTY);
-        this.farmerDrones = new ArrayList<>();
-        this.commands = new ArrayList<>();
-        this.address = "default";
+        items = NonNullList.withSize(getContainerSize(), ItemStack.EMPTY);
+        farmerDrones = new ArrayList<>();
+        commands = new ArrayList<>();
     }
 
     @Override
@@ -54,19 +51,16 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
 
-        this.items = NonNullList.withSize(this.getContainerSize(), ItemStack.EMPTY);
-        ContainerHelper.loadAllItems(input, this.items);
+        items = NonNullList.withSize(getContainerSize(), ItemStack.EMPTY);
+        ContainerHelper.loadAllItems(input, items);
 
-        this.farmerDrones = new ArrayList<>();
-        ValueInput.TypedInputList<String> farmerDronesList = input.listOrEmpty("FarmerDrones", Codec.STRING);
-        farmerDronesList.stream().forEach(uuid -> this.farmerDrones.add(UUID.fromString(uuid)));
+        farmerDrones = new ArrayList<>();
+        ValueInput.TypedInputList<String> farmerDronesList = input.listOrEmpty("Drones", Codec.STRING);
+        farmerDronesList.stream().forEach(uuid -> farmerDrones.add(UUID.fromString(uuid)));
 
         this.commands = new ArrayList<>();
         ValueInput.TypedInputList<String> commandsList = input.listOrEmpty("Commands", Codec.STRING);
         commandsList.stream().forEach(this.commands::add);
-        this.commands.forEach(s -> FarmerDrones.LOGGER.info(s));
-
-        this.address = input.getStringOr("ServerAddress", "default");
     }
 
     @Override
@@ -76,13 +70,22 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
 
         ContainerHelper.saveAllItems(output, this.items);
 
-        ValueOutput.TypedOutputList<String> farmerDronesList = output.list("FarmerDrones", Codec.STRING);
-        this.farmerDrones.forEach(uuid -> farmerDronesList.add(uuid.toString()));
+        ValueOutput.TypedOutputList<String> farmerDronesList = output.list("Drones", Codec.STRING);
+        farmerDrones.forEach(uuid -> farmerDronesList.add(uuid.toString()));
 
         ValueOutput.TypedOutputList<String> commandsList = output.list("Commands", Codec.STRING);
         this.commands.forEach(commandsList::add);
+    }
 
-        output.putString("ServerAddress", this.getAddress());
+    @Override
+    @NullMarked
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return this.saveWithoutMetadata(registries);
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override
@@ -114,58 +117,44 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
         return 1;
     }
 
-    @Override
-    @NullMarked
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        return this.saveWithoutMetadata(registries);
-    }
-
-    @Override
-    public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
-        return ClientboundBlockEntityDataPacket.create(this);
-    }
 
     public void loadDisk() {
-        ItemStack itemStack = this.items.get(0);
+        ItemStack itemStack = this.items.getFirst();
         if (itemStack.is(ModItemTags.DISK)) {
             commands = itemStack.get(ModComponents.DISK_SOURCE_CODE).lines().toList();
-            this.commands.forEach(s -> FarmerDrones.LOGGER.info(s));
-            this.sync();
+            setChanged();
         }
     }
 
-    public String getAddress() {
-        return this.address;
+    public int getDroneCapacity() {
+        return 8;
     }
 
-    public void setAddress(String address) {
-        this.address = address;
-        this.sync();
+    public List<UUID> getDrones() {
+        return farmerDrones;
     }
 
-    public List<UUID> getFarmerDrones() {
-        return this.farmerDrones;
+    public void addDrone(UUID uuid) {
+        if (farmerDrones.contains(uuid) || getDroneCapacity() < farmerDrones.size()) return;
+        farmerDrones.add(uuid);
+        setChanged();
     }
 
-    public void addFarmerDrone(UUID uuid) {
-        if (this.farmerDrones.contains(uuid)) return;
-        this.farmerDrones.add(uuid);
-        this.sync();
+    public void removeDrone(UUID uuid) {
+        farmerDrones.remove(uuid);
+        setChanged();
     }
 
-    public void removeFarmerDrone(UUID uuid) {
-        this.farmerDrones.remove(uuid);
-        this.sync();
-    }
-
-    public void sync() {
-        this.setChanged();
-        if (this.level != null && !this.level.isClientSide()) {
-            this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), 3);
+    @Override
+    public void setChanged() {
+        super.setChanged();
+        if (level != null && !level.isClientSide()) {
+            BlockState state = getBlockState();
+            level.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_ALL);
         }
     }
 
-//    @Override
+    //    @Override
 //    public void registerControllers(AnimatableManager.ControllerRegistrar controllerRegistrar) {
 //
 //    }

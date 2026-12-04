@@ -1,5 +1,6 @@
 package com.farm.entity;
 
+import com.farm.FarmerDrones;
 import com.farm.block.entity.ServerBlockEntity;
 import com.farm.init.ModBlocks;
 import com.farm.util.PlayerAccessor;
@@ -28,7 +29,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -36,7 +36,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
-import javax.swing.text.html.Option;
 import java.util.Optional;
 
 public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCarrier {
@@ -52,7 +51,6 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
     private static final RawAnimation IDLE = RawAnimation.begin().thenPlay("movement.idle");
 
     private static final EntityDataAccessor<Optional<BlockPos>> SERVER_BLOCK_POS_ID = SynchedEntityData.defineId(FarmerDrone.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
-    private static final EntityDataAccessor<String> SERVER_ADDRESS_ID = SynchedEntityData.defineId(FarmerDrone.class, EntityDataSerializers.STRING);
     private int delayTicks = 0;
     private int actionTicks = 0;
     private int rotationInput = 0;
@@ -72,7 +70,6 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder entityData) {
         super.defineSynchedData(entityData);
-        entityData.define(SERVER_ADDRESS_ID, "");
         entityData.define(SERVER_BLOCK_POS_ID, Optional.empty());
     }
 
@@ -130,12 +127,21 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
     @Override
     public void tick() {
         super.tick();
-        if (this.isActive()) {
-            this.setNoGravity(true);
-            this.movementTick();
-            this.rotationTick();
+        if (getServerBlockPos().isPresent()) {
+            BlockPos blockPos = getServerBlockPos().get();
+            if (distanceToSqr(new Vec3(blockPos.getX(), blockPos.getY(), blockPos.getZ())) > 256.0f) {
+                if (level().getBlockEntity(blockPos) instanceof ServerBlockEntity server) {
+                    server.removeDrone(uuid);
+                }
+                setServerBlockPos(Optional.empty());
+            }
+        }
+        if (isActive()) {
+            setNoGravity(true);
+            movementTick();
+            rotationTick();
         } else {
-            this.setNoGravity(false);
+            setNoGravity(false);
         }
     }
 
@@ -227,19 +233,27 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
         this.movementInput = new Vec3(input.getDoubleOr("MovementInputX", 0), input.getDoubleOr("MovementInputY", 0), input.getDoubleOr("MovementInputZ", 0));
         this.action = Action.valueOf(input.getStringOr("Action", "IDLE"));
         this.movement = Movement.valueOf(input.getStringOr("Movement", "NONE"));
+        Optional<int[]> blockPosOpt = input.getIntArray("ServerBlockPos");
+        if (blockPosOpt.isPresent()) {
+            int[] blockPos = blockPosOpt.get();
+            setServerBlockPos(Optional.of(new BlockPos(blockPos[0], blockPos[1], blockPos[2])));
+        }
         super.readAdditionalSaveData(input);
     }
 
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
-        output.putInt("DelayTicks", this.delayTicks);
-        output.putInt("ActionTicks", this.actionTicks);
-        output.putInt("RotationInput", this.rotationInput);
-        output.putDouble("MovementInputX", this.movementInput.x);
-        output.putDouble("MovementInputY", this.movementInput.y);
-        output.putDouble("MovementInputZ", this.movementInput.z);
-        output.putString("Action", this.action.name());
-        output.putString("Movement", this.movement.name());
+        output.putInt("DelayTicks", delayTicks);
+        output.putInt("ActionTicks", actionTicks);
+        output.putInt("RotationInput", rotationInput);
+        output.putDouble("MovementInputX", movementInput.x);
+        output.putDouble("MovementInputY", movementInput.y);
+        output.putDouble("MovementInputZ", movementInput.z);
+        output.putString("Action", action.name());
+        output.putString("Movement", movement.name());
+        Optional<BlockPos> blockPosOpt = getServerBlockPos();
+        blockPosOpt.ifPresent(blockPos ->
+                output.putIntArray("ServerBlockPos", new int[]{blockPos.getX(), blockPos.getY(), blockPos.getZ()}));
         super.addAdditionalSaveData(output);
     }
 
@@ -284,37 +298,12 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
         this.action = Action.ROTATE;
     }
 
-    public void connectToServer(BlockPos blockPos, String serverAddress) {
-        this.setServerBlockPos(blockPos);
-        this.setServerAddress(serverAddress);
-    }
-
-    public void disconnectFromServer() {
-        Optional<BlockPos> serverBlockPos = this.getServerBlockPos();
-        String serverAddress = this.getServerAddress();
-        if (serverBlockPos.isPresent() && this.level().getBlockEntity(serverBlockPos.get()) instanceof ServerBlockEntity server) {
-            if (!serverAddress.isEmpty() && server.getAddress().equals(serverAddress)) {
-                server.removeFarmerDrone(this.uuid);
-            }
-        }
-        this.setServerBlockPos(null);
-        this.setServerAddress("");
-    }
-
-    public String getServerAddress() {
-        return this.entityData.get(SERVER_ADDRESS_ID);
-    }
-
-    public void setServerAddress(String serverAddress) {
-        this.entityData.set(SERVER_ADDRESS_ID, serverAddress);
-    }
-
     public Optional<BlockPos> getServerBlockPos() {
         return this.entityData.get(SERVER_BLOCK_POS_ID);
     }
 
-    public void setServerBlockPos(BlockPos blockPos) {
-        this.entityData.set(SERVER_BLOCK_POS_ID, Optional.of(blockPos));
+    public void setServerBlockPos(Optional<BlockPos> blockPos) {
+        this.entityData.set(SERVER_BLOCK_POS_ID, blockPos);
     }
 
     @Override

@@ -4,7 +4,7 @@ import com.farm.block.entity.LaptopBlockEntity;
 import com.farm.block.entity.ServerBlockEntity;
 import com.farm.client.gui.screens.FarmerDroneConfigScreen;
 import com.farm.client.gui.screens.LaptopEditScreen;
-import com.farm.client.gui.screens.ServerConfigScreen;
+import com.farm.client.gui.screens.ServerControlScreen;
 import com.farm.util.PlayerAccessor;
 import com.farm.entity.FarmerDrone;
 import net.minecraft.client.Minecraft;
@@ -26,7 +26,7 @@ public class LocalPlayerMixin implements PlayerAccessor {
 
     @Override
     public void openServerControlScreen(ServerBlockEntity server) {
-        this.minecraft.gui.setScreen(new ServerConfigScreen(server));
+        this.minecraft.gui.setScreen(new ServerControlScreen(server));
     }
 
     @Override
