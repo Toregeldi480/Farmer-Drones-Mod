@@ -57,7 +57,7 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
     private Vec3 movementInput = Vec3.ZERO;
     private Action action = Action.IDLE;
     private Movement movement = Movement.NONE;
-    private boolean isActive = false;
+    private boolean isActive = true;
 
     // TODO: custom inventory
     private final SimpleContainer inventory = new SimpleContainer(1);
@@ -97,23 +97,24 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>("movement", test -> {
-            if (this.action == Action.MOVE) {
-                return switch (this.movement) {
-                    case Movement.UP -> test.setAndContinue(UP);
-                    case Movement.DOWN -> test.setAndContinue(DOWN);
-                    case Movement.FORWARD -> test.setAndContinue(FORWARD);
-                    case Movement.BACKWARD -> test.setAndContinue(BACKWARD);
-                    case Movement.RIGHT -> test.setAndContinue(RIGHT);
-                    case Movement.LEFT -> test.setAndContinue(LEFT);
-                    default -> PlayState.STOP;
-                };
-            } else if (this.action == Action.IDLE) {
-                return test.setAndContinue(IDLE);
-            } else if (this.action == Action.FLOAT) {
-                return test.setAndContinue(FLOAT);
-            } else {
-                return PlayState.STOP;
-            }
+//            if (this.action == Action.MOVE) {
+//                return switch (this.movement) {
+//                    case Movement.UP -> test.setAndContinue(UP);
+//                    case Movement.DOWN -> test.setAndContinue(DOWN);
+//                    case Movement.FORWARD -> test.setAndContinue(FORWARD);
+//                    case Movement.BACKWARD -> test.setAndContinue(BACKWARD);
+//                    case Movement.RIGHT -> test.setAndContinue(RIGHT);
+//                    case Movement.LEFT -> test.setAndContinue(LEFT);
+//                    default -> PlayState.STOP;
+//                };
+//            } else if (this.action == Action.IDLE) {
+//                return test.setAndContinue(IDLE);
+//            } else if (this.action == Action.FLOAT) {
+//                return test.setAndContinue(FLOAT);
+//            } else {
+//                return PlayState.STOP;
+//            }
+            return test.setAndContinue(UP);
         }));
     }
 
@@ -274,13 +275,13 @@ public class FarmerDrone extends LivingEntity implements GeoEntity, InventoryCar
     }
 
     public void move(String direction, int distance) {
-        switch (direction) {
-            case "LEFT" -> this.move(1.0f, 0, 0, distance);
-            case "RIGHT" -> this.move(-1.0f, 0, 0, distance);
-            case "UP" -> this.move(0, 1.0f, 0, distance);
-            case "DOWN" -> this.move(0, -1.0f, 0, distance);
-            case "FORWARD" -> this.move(0, 0, 1.0f, distance);
-            case "BACKWARD" -> this.move(0, 0, -1.0f, distance);
+        switch (direction.toLowerCase()) {
+            case "left" -> this.move(1.0f, 0, 0, distance);
+            case "right" -> this.move(-1.0f, 0, 0, distance);
+            case "up" -> this.move(0, 1.0f, 0, distance);
+            case "down" -> this.move(0, -1.0f, 0, distance);
+            case "forward" -> this.move(0, 0, 1.0f, distance);
+            case "backward" -> this.move(0, 0, -1.0f, distance);
         }
     }
 

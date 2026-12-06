@@ -6,6 +6,7 @@ import com.farm.init.*;
 import com.farm.networking.*;
 import com.farm.init.ModItemTags;
 import com.farm.world.inventory.LaptopDiskMenu;
+import io.netty.util.ResourceLeakDetector;
 import net.fabricmc.api.ModInitializer;
 
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
@@ -21,6 +22,9 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.dimension.DimensionDefaults;
+import net.minecraft.world.level.levelgen.WorldDimensions;
 import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +54,7 @@ public class FarmerDrones implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(DisconnectFarmerDroneFromServerServerBoundPayload.TYPE, DisconnectFarmerDroneFromServerServerBoundPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(LoadDiskServerBoundPayload.TYPE, LoadDiskServerBoundPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(RequestDronesFromServerServerBoundPayload.TYPE, RequestDronesFromServerServerBoundPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(StartServerExecutionServerBoundPayload.TYPE, StartServerExecutionServerBoundPayload.CODEC);
 
 		ServerPlayNetworking.registerGlobalReceiver(OpenLaptopDiskMenuServerBoundPayload.TYPE, ((payload, context) -> {
 			BlockPos blockPos = payload.blockPos();
@@ -117,6 +122,12 @@ public class FarmerDrones implements ModInitializer {
 			if (level.getBlockEntity(payload.blockPos()) instanceof ServerBlockEntity server) {
 				server.loadDisk();
 				player.sendOverlayMessage(Component.literal("Disk Loaded"));
+			}
+		}));
+
+		ServerPlayNetworking.registerGlobalReceiver(StartServerExecutionServerBoundPayload.TYPE, ((payload, context) -> {
+			if (context.player().level().getBlockEntity(payload.blockPos()) instanceof ServerBlockEntity server) {
+				server.setRunning(true);
 			}
 		}));
 	}

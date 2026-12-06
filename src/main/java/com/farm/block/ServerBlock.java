@@ -1,10 +1,12 @@
 package com.farm.block;
 
 import com.farm.block.entity.ServerBlockEntity;
+import com.farm.init.ModBlockEntities;
 import com.farm.init.ModBlocks;
 import com.farm.util.PlayerAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -12,7 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -27,6 +29,18 @@ public class ServerBlock extends BaseEntityBlock {
     public ServerBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+    }
+
+    @Override
+    public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState blockState, BlockEntityType<T> type) {
+        BlockEntityTicker ticker;
+        if (level instanceof ServerLevel serverLevel) {
+            ticker = createTickerHelper(type, ModBlockEntities.SERVER_BLOCK_ENTITY, (levelX, blockPos, state, entity) -> ServerBlockEntity.serverTick(serverLevel, blockPos, state, entity));
+        } else {
+            ticker = null;
+        }
+
+        return ticker;
     }
 
     @NullMarked

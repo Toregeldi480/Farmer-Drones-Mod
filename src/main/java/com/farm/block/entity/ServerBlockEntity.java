@@ -1,8 +1,11 @@
 package com.farm.block.entity;
 
+import com.farm.FarmerDrones;
+import com.farm.entity.FarmerDrone;
 import com.farm.init.ModBlockEntities;
 import com.farm.init.ModComponents;
 import com.farm.init.ModItemTags;
+import com.farm.programming.Runner;
 import com.farm.world.inventory.ServerInventoryMenu;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
@@ -13,6 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -32,8 +36,12 @@ import java.util.UUID;
 public class ServerBlockEntity extends BaseContainerBlockEntity {
 //    private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     private NonNullList<ItemStack> items;
-    private List<UUID> farmerDrones;
+    private List<UUID> drones;
     private List<String> commands;
+    private int lineCount = 0;
+    private int line = 0;
+    private int remainingTick = 0;
+    private boolean isRunning = false;
 
     public ServerBlockEntity(BlockPos pos, BlockState state) {
         this(ModBlockEntities.SERVER_BLOCK_ENTITY, pos, state);
@@ -42,7 +50,7 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
     public ServerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
         items = NonNullList.withSize(getContainerSize(), ItemStack.EMPTY);
-        farmerDrones = new ArrayList<>();
+        drones = new ArrayList<>();
         commands = new ArrayList<>();
     }
 
@@ -54,9 +62,9 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
         items = NonNullList.withSize(getContainerSize(), ItemStack.EMPTY);
         ContainerHelper.loadAllItems(input, items);
 
-        farmerDrones = new ArrayList<>();
+        drones = new ArrayList<>();
         ValueInput.TypedInputList<String> farmerDronesList = input.listOrEmpty("Drones", Codec.STRING);
-        farmerDronesList.stream().forEach(uuid -> farmerDrones.add(UUID.fromString(uuid)));
+        farmerDronesList.stream().forEach(uuid -> drones.add(UUID.fromString(uuid)));
 
         this.commands = new ArrayList<>();
         ValueInput.TypedInputList<String> commandsList = input.listOrEmpty("Commands", Codec.STRING);
@@ -71,7 +79,7 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
         ContainerHelper.saveAllItems(output, this.items);
 
         ValueOutput.TypedOutputList<String> farmerDronesList = output.list("Drones", Codec.STRING);
-        farmerDrones.forEach(uuid -> farmerDronesList.add(uuid.toString()));
+        drones.forEach(uuid -> farmerDronesList.add(uuid.toString()));
 
         ValueOutput.TypedOutputList<String> commandsList = output.list("Commands", Codec.STRING);
         this.commands.forEach(commandsList::add);
@@ -117,11 +125,65 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
         return 1;
     }
 
+    public static void serverTick(ServerLevel level, BlockPos blockPos, BlockState state, ServerBlockEntity entity) {
+        if (entity.remainingTick > 0) {
+            FarmerDrones.LOGGER.info(String.valueOf(--entity.remainingTick));
+        }
+
+        /*  TODO: is there need to create separate class to parse it ?
+        *   TODO: for-loop and add brackets (maybe?)
+        *   TODO: logs
+        * */
+        if (entity.isRunning && entity.remainingTick <= 0 && entity.line < entity.lineCount) {
+            String command = entity.commands.get(entity.line++);
+
+            entity.drones.forEach(uuid -> {
+                FarmerDrone drone = (FarmerDrone) level.getEntity(uuid);
+                if (drone == null) {
+                    entity.removeDrone(uuid);
+                } else {
+                    String[] args = command.split("\\s+");
+                    switch (args[0]) {
+                        case "mov": {
+                            if (args.length < 3) break;
+                            int distance = 0;
+                            try {
+                                distance = Integer.parseInt(args[2]);
+                            } catch (Exception e) {}
+                            drone.move(args[1], distance);
+                            entity.remainingTick = distance * 4 + 20;
+                            break;
+                        }
+                        case "rot": {
+                            if (args.length < 2) break;
+                            int angle = 0;
+                            try {
+                                angle = Integer.parseInt(args[1]);
+                            } catch (Exception e) {}
+                            if (angle % 45 == 0) {
+                                entity.remainingTick = (int) (angle / 11.25f) + 20;
+                                drone.rotate(angle);
+                            }
+                            break;
+                        }
+                    }
+                }
+            });
+
+            if (entity.line >= entity.lineCount) {
+                entity.line = 0;
+                entity.setRunning(false);
+            }
+        }
+    }
 
     public void loadDisk() {
         ItemStack itemStack = this.items.getFirst();
         if (itemStack.is(ModItemTags.DISK)) {
+            isRunning = false;
+            line = 0;
             commands = itemStack.get(ModComponents.DISK_SOURCE_CODE).lines().toList();
+            lineCount = commands.size();
             setChanged();
         }
     }
@@ -131,18 +193,22 @@ public class ServerBlockEntity extends BaseContainerBlockEntity {
     }
 
     public List<UUID> getDrones() {
-        return farmerDrones;
+        return drones;
     }
 
     public void addDrone(UUID uuid) {
-        if (farmerDrones.contains(uuid) || getDroneCapacity() < farmerDrones.size()) return;
-        farmerDrones.add(uuid);
+        if (drones.contains(uuid) || getDroneCapacity() < drones.size()) return;
+        drones.add(uuid);
         setChanged();
     }
 
     public void removeDrone(UUID uuid) {
-        farmerDrones.remove(uuid);
+        drones.remove(uuid);
         setChanged();
+    }
+
+    public void setRunning(boolean isRunning) {
+        this.isRunning = isRunning;
     }
 
     @Override
